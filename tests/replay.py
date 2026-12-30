@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+from hashlib import sha256
 from io import BytesIO
 from zipfile import ZipFile
 
@@ -19,6 +20,10 @@ def test_clean_replay(tmp_path, monkeypatch):
     raw = (out / "sheet.stl").read_bytes()
     report = json.loads((out / "report.json").read_bytes())
     check_demo(report, raw)
+    assert report["run_id"] == "demo"
+    assert (
+        report["field_sha256"] == sha256((out / "field.npz").read_bytes()).hexdigest()
+    )
     monkeypatch.setattr(dashboard, "ROOT", tmp_path)
     client = dashboard.app.test_client()
     assert client.get("/result/demo").json["verification"]["eligible"]

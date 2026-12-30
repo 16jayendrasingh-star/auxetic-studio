@@ -75,7 +75,7 @@ def test_curve_cache_invalidation(tmp_path, monkeypatch):
     assert request_curve() == request_curve() == [1]
     np.savez(field, xy=[2], triangles=[0])
     assert request_curve() == [1, 2]
-    (folder / "report.json").write_text("{}")
+    (folder / "report.json").write_text('{"best": {"cell": {}}}')
     assert request_curve() == [1, 2, 2]
     (folder / "neo2d-v2-5.json").write_text("{")
     assert request_curve() == [1, 2, 2, 2]

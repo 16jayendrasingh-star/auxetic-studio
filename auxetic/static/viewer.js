@@ -2,7 +2,7 @@ import { paintField } from "./field.js";
 import { materialLoad, modulus } from "./material.js";
 document.addEventListener("material-change", draw);
 const $ = (id) => document.getElementById(id);
-let animation;
+let animation, viewRevision = 0;
 function pause() {
   cancelAnimationFrame(animation);
   animation = null;
@@ -38,6 +38,7 @@ let angle,
   drag;
 
 export function display(data, name) {
+  viewRevision++;
   pause();
   $("loadLevel").value = 100;
   inspecting = false;
@@ -139,6 +140,7 @@ function draw() {
   ctx.stroke(face);
 }
 function reset(top = false) {
+  viewRevision++;
   pause();
   materialLoad(1);
   inspecting = false;
@@ -175,13 +177,14 @@ function chooseField(showStress) {
 $("motion").onclick = () => chooseField(false);
 $("stress").onclick = () => chooseField(true);
 $("fea").onclick = async () => {
-  const url = fieldUrl;
+  const url = fieldUrl, token = ++viewRevision;
   try {
     if (!field) {
       $("fea").disabled = true;
       const response = await fetch(url);
+      if (!response.ok) throw Error("Field unavailable");
       const values = await response.json();
-      if (url !== fieldUrl) return;
+      if (token !== viewRevision) return;
       field = values;
     }
     reset(true);
@@ -192,6 +195,7 @@ $("fea").onclick = async () => {
     $("stress").hidden = !field.von_mises;
     chooseField(false);
   } catch {
+    if (token !== viewRevision) return;
     $("status").textContent =
       "Could not load displacement data. Try the FEA plots.";
   } finally {

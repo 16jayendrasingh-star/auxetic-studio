@@ -113,7 +113,7 @@ function showScenarios(data) {
         ? "Width"
         : r.stiffness < data.floor
           ? "Stiffness"
-          : r.error > 0.05
+          : r.error > 0.05 + 1e-12
             ? "Ratio"
             : "Pass";
     for (const v of [

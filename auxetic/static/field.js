@@ -41,6 +41,13 @@ export function paintField(
     ctx.fill();
     ctx.stroke();
   }
+  if (stress && !Number.isFinite(young)) {
+    document.getElementById("low").textContent = "0";
+    document.getElementById("high").textContent = "—";
+    document.getElementById("fieldDescription").textContent =
+      "Relative stress only. Enter a valid modulus for MPa.";
+    return;
+  }
   document.getElementById("low").textContent = stress
     ? "0"
     : "−" + (1000 * limit).toFixed(2);

@@ -56,3 +56,29 @@ def test_conflicting_modes():
         "target": -0.5,
     }
     assert app.test_client().post("/run", json=data).status_code == 400
+
+
+def test_one_failed_refinement_preserves_other_finalists(monkeypatch):
+    from dataclasses import asdict
+
+    from auxetic.search import FINE
+
+    failures = []
+
+    def solve(cell, size):
+        if size == FINE and not failures:
+            failures.append(cell)
+            raise RuntimeError("mesh failed")
+        return {
+            "cell": asdict(cell),
+            "mesh_size": size,
+            "ratio": -0.5,
+            "stiffness": 0.1,
+            "margin": 0.054,
+        }
+
+    monkeypatch.setattr("auxetic.search.evaluate", solve)
+    report = search(assisted=True)
+    assert report["success"] and len(report["checks"]) == 3
+    assert report["checks"][0]["failure"] == "mesh failed"
+    assert report["best"]["cell"] != asdict(failures[0])

@@ -11,7 +11,7 @@ from skfem import Basis, BilinearForm, ElementTriP2, ElementVector
 
 from .geometry import Cell, sheet
 from .mechanics import gauge_ratio, mesh_polygon, tension
-from .search import FINE, refinement_check
+from .search import FINE, refinement_check, within_limit
 
 SOURCE = "https://www.sistema.abcm.org.br/articleFiles/download/11343#page=3"
 # Ferreira et al., COBEM 2017, Tables 1 and 2, average columns, MPa.
@@ -163,7 +163,7 @@ def study(report, config):
         "within_ratio_limit": (
             b["ratio"] < 0 and b["ratio"] <= report["target"]
             if report["method"] == "NSGA-II"
-            else check["error"] <= 0.05
+            else within_limit(check["error"], 0.05)
         )
         if check["converged"]
         else None,

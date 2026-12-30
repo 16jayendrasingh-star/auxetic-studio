@@ -63,3 +63,15 @@ def test_default_cli_mode(tmp_path, monkeypatch):
     monkeypatch.setattr(__main__, "search", solve)
     monkeypatch.setattr(__main__, "save_run", lambda *args: None)
     __main__.main()
+
+
+def test_final_run_id_survives_staging(tmp_path, monkeypatch):
+    labels = []
+
+    def capture(report, path, depth):
+        path.mkdir()
+        labels.append((report["run_id"], report["index"]))
+
+    monkeypatch.setattr(output, "save", capture)
+    output.save_run({"frontier": [{}, {}]}, tmp_path / "web-demo", 3)
+    assert labels == [("web-demo", 0), ("web-demo~1", 1)]

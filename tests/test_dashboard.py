@@ -104,3 +104,43 @@ def test_corrupt_history_is_isolated(client, tmp_path, bad, caplog):
     assert response.json["skipped"] == ["demo"]
     assert [r["name"] for r in response.json["records"]] == ["web-ok"]
     assert "event=report_skipped run=demo" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "content", ["[]", "{", "null", '{"best": 3}', '{"best":{"cell":{"rows":0}}}']
+)
+def test_unreadable_run_routes(client, tmp_path, content):
+    path = tmp_path / "demo"
+    path.mkdir()
+    (path / "report.json").write_text(content)
+    (path / "field.npz").write_bytes(b"bad")
+    for url in (
+        "result/demo",
+        "file/demo/sheet.stl",
+        "field/demo",
+        "pdf/demo",
+        "bundle/demo",
+        "convergence/demo",
+        "width/demo/50",
+    ):
+        assert client.get("/" + url).status_code == 409, url
+    assert client.post("/curve/demo", json={"percent": 1}).status_code == 409
+
+
+def test_field_mismatch_blocks_dependent_artifacts(client, tmp_path):
+    folder = tmp_path / "demo"
+    folder.mkdir()
+    (folder / "report.json").write_text(
+        json.dumps(
+            {
+                "best": {"cell": {}},
+                "success": False,
+                "field_sha256": "0" * 64,
+            }
+        )
+    )
+    (folder / "field.npz").write_bytes(b"replaced")
+    assert client.get("/result/demo").json["field"] is False
+    for route in ("field", "pdf", "bundle"):
+        assert client.get(f"/{route}/demo").status_code == 409
+    assert client.post("/curve/demo", json={"percent": 1}).status_code == 409

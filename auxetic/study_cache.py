@@ -16,7 +16,7 @@ class StudyCache:
     @classmethod
     def width(cls, folder, microns, report):
         return cls(
-            folder / f"width-v3-{microns}.json",
+            folder / f"width-v4-{microns}.json",
             {
                 "report": sha256(report).hexdigest(),
                 "microns": microns,

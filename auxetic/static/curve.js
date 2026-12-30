@@ -1,35 +1,40 @@
 import { modulus } from "./material.js";
 const $ = (id) => document.getElementById(id);
-let run, report, points;
+let run, report, points, revision = 0;
+function clearCurve() {
+  revision++;
+  points = null;
+  $("curveStatus").textContent = "";
+  $("curveCSV").removeAttribute("href");
+  $("curveCSV").hidden = $("curveOutput").hidden = true;
+}
+$("percent").oninput = clearCurve;
 export function setupCurve(data, name) {
   report = data;
   run = name;
-  points = null;
+  clearCurve();
   $("nonlinear").hidden = !data?.field;
-  $("curveStatus").textContent = "";
-  $("curveCSV").hidden = $("curveOutput").hidden = true;
 }
 $("solveCurve").onsubmit = async (e) => {
   e.preventDefault();
   if (!$("young").reportValidity()) return;
-  const key = run;
+  clearCurve();
+  const token = revision;
   $("curveButton").disabled = true;
   $("curveStatus").textContent = "Solving nonlinear equilibrium…";
-  points = null;
-  $("curveCSV").hidden = $("curveOutput").hidden = true;
   try {
-    const response = await fetch("/curve/" + key, {
+    const response = await fetch("/curve/" + run, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ percent: Number($("percent").value) }),
     });
     const data = await response.json();
-    if (key !== run) return;
+    if (token !== revision) return;
     if (!response.ok) throw Error(data.error || "Solver unavailable");
     points = data;
     render();
   } catch (error) {
-    if (key === run) $("curveStatus").textContent = error.message;
+    if (token === revision) $("curveStatus").textContent = error.message;
   } finally {
     $("curveButton").disabled = false;
   }
@@ -37,8 +42,14 @@ $("solveCurve").onsubmit = async (e) => {
 document.addEventListener("material-change", render);
 function render() {
   if (!points) return;
-  const e = modulus(),
-    scale = e * report.depth_mm;
+  const e = modulus();
+  if (!Number.isFinite(e)) {
+    $("curveCSV").hidden = $("curveOutput").hidden = true;
+    $("curveCSV").removeAttribute("href");
+    $("curveStatus").textContent = "Enter a valid positive modulus.";
+    return;
+  }
+  const scale = e * report.depth_mm;
   const ys = report.rings[0].map((p) => p[1]);
   const linearSlope =
     report.best.stiffness * scale * (Math.max(...ys) - Math.min(...ys));

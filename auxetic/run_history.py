@@ -4,7 +4,7 @@ import json
 import logging
 from math import isfinite
 
-from .geometry import FAMILIES
+from .geometry import FAMILIES, Cell
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +13,7 @@ def record(file):
     data = json.loads(file.read_bytes())
     if not isinstance(data, dict):
         raise TypeError("Expected a report object")
-    best = data.get("best")
+    best = data["best"]
     if best is not None and not isinstance(best, dict):
         raise ValueError("Invalid finalist")
     family = data.get("family", "reentrant")
@@ -32,6 +32,10 @@ def record(file):
     values = {k: best[k] if best is not None else None for k in metrics}
     numbers = [data["target"], data["depth_mm"]]
     if best is not None:
+        cell = Cell(**best["cell"])
+        cell.validate(0.8)
+        if cell.family != family:
+            raise ValueError("Inconsistent family")
         numbers.extend(values.values())
     if not all(type(v) in (int, float) and isfinite(v) for v in numbers):
         raise ValueError("Invalid numeric result")

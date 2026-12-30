@@ -44,6 +44,11 @@ def solve_shape(cell, shape, size):
     }
 
 
+def within_limit(value, limit):
+    """Allow only roundoff at inclusive mesh and target error limits."""
+    return value <= limit + 1e-12
+
+
 def refinement_check(row, fine, target):
     """Use identical convergence thresholds for optimization and tolerance checks."""
     fine.update(
@@ -51,8 +56,8 @@ def refinement_check(row, fine, target):
         ratio_change=abs(fine["ratio"] - row["ratio"]),
         stiffness_change=abs(row["stiffness"] / fine["stiffness"] - 1),
     )
-    fine["converged"] = (
-        fine["ratio_change"] <= 0.02 and fine["stiffness_change"] <= 0.05
+    fine["converged"] = within_limit(fine["ratio_change"], 0.02) and within_limit(
+        fine["stiffness_change"], 0.05
     )
     return fine
 
@@ -99,12 +104,13 @@ class DesignProblem(ElementwiseProblem):
         self.history = []
 
     def _evaluate(self, x, out, *args, **kwargs):
-        key = tuple(np.round(x, 6).tolist())
+        angle, width = np.round(x, 6).tolist()
+        key = angle, max(width, float(self.xl[1]))
         if key not in self.cache:
             cell = Cell(angle=key[0], width=key[1], family=self.family)
             try:
                 self.cache[key] = evaluate(cell, COARSE)
-            except ValueError as error:
+            except (ValueError, RuntimeError) as error:
                 self.cache[key] = {"cell": asdict(cell), "failure": str(error)}
         row = self.cache[key]
         out["F"] = abs(row["ratio"] - self.target) if "ratio" in row else 1e6
@@ -190,7 +196,13 @@ def search(
         if robust_um:
             checks.append(robust.refine_candidate(row, target))
             continue
-        fine = evaluate(Cell(**row["cell"]), FINE)
+        try:
+            fine = evaluate(Cell(**row["cell"]), FINE)
+        except (ValueError, RuntimeError) as exc:
+            checks.append(
+                {"cell": row["cell"], "converged": False, "failure": str(exc)}
+            )
+            continue
         checks.append(refinement_check(row, fine, target))
     valid = [r for r in checks if r["converged"] and r["margin"] >= 0]
     best = min(valid, key=lambda r: r["error"], default=None)
@@ -199,7 +211,7 @@ def search(
             [r for r in valid if r["ratio"] <= target and r["ratio"] < 0]
         )
         best = designs[0] if designs else None
-    success = bool(best and (pareto or best["error"] <= 0.05))
+    success = bool(best and (pareto or within_limit(best["error"], 0.05)))
     unique = len(problem.cache)
     if robust_um:
         correction = robust.polish(problem, checks)

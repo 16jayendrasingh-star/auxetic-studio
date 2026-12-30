@@ -57,6 +57,7 @@ const showTarget = () => {
   );
   $("fastHelp").hidden = !fast;
   form.elements.generations.closest("label").hidden = fast;
+  form.elements.generations.disabled = fast;
   $("objective").textContent =
     $("mode").value === "multi"
       ? "Maximum ν (ν ≤ limit)"
@@ -124,7 +125,7 @@ function render(d, name) {
   const accepted = d.verification.eligible;
   $("badge").textContent = accepted
     ? multi
-      ? "Design " + (d.index + 1)
+      ? "Design " + ((d.index ?? 0) + 1)
       : d.robust_um
         ? "6 scenarios passed"
         : "Within target"
@@ -140,6 +141,8 @@ function render(d, name) {
     d.seed +
     ". " +
     (accepted ? "Saved mesh results and STL checked." : d.verification.reason);
+  if (b && !d.field)
+    $("status").textContent += " Field missing or inconsistent. FEA, tensile and report downloads unavailable.";
   showReview(d, name);
   $("dims").textContent = b
     ? `3 × 3   ·   ${b.cell.angle.toFixed(2)}° design angle   ·   ${b.cell.width.toFixed(3)} mm links   ·   ${d.depth_mm} mm deep`
@@ -275,6 +278,7 @@ form.onsubmit = (e) => {
     ...($("mode").value === "robust"
       ? { robust_um: Number($("robustWidth").value) }
       : {}),
+    generations: 1,
     ...Object.fromEntries(
       [...new FormData(form)].map(([k, v]) => [k, Number(v)]),
     ),

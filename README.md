@@ -60,7 +60,7 @@ For research use, cite [Auxetic Studio contributors, Auxetic Lattice Generator, 
 
 Select **Verification** to compare the saved coarse and refined results with their acceptance limits. The panel reports force balance, target or upper-bound compliance, minimum width, normalized stiffness and changes between the two meshes. It also identifies the solver versions. Editing search controls marks the displayed result as belonging to the previous run until the inputs are restored or a new run completes.
 
-The dashboard checks the exact STL bytes before download. It checks the number of connected solids, orientation, enclosed volume, bounds and top-face outline including openings. New exports record a SHA-256 digest in report.json. Legacy designs have geometry checks and a current digest only. An accepted run that fails reinspection has its STL, PDF and ZIP downloads blocked. Each ZIP includes verification.json. These checks can detect inconsistent records and file changes. They do not independently reproduce the simulation or certify physical performance.
+The dashboard checks the exact STL bytes before download. It checks the number of connected solids, orientation, enclosed volume, bounds and top-face outline including openings. New exports record SHA-256 digests for the STL and mesh field in report.json. If the field changes, the dashboard blocks field-dependent views, curves, PDFs and ZIPs. Legacy files without a saved digest cannot be checked against their original bytes. An accepted run that fails reinspection has its STL, PDF and ZIP downloads blocked. Each ZIP includes verification.json. These checks can detect inconsistent records and file changes. They do not independently reproduce the simulation or certify physical performance.
 
 [Verification panel](docs/verification.png) · [Example archive](docs/demo-bundle.zip)
 
@@ -131,7 +131,7 @@ Each run repeats linear FEA at 0.70, 0.45 and 0.30 mm for 3 × 3 through 6 × 6 
 
 The last two meshes must agree within 0.02 in ν and 5% in normalized stiffness. A pass also requires the finest result to meet the saved ratio, width and stiffness criteria. The CSV records each refinement step. The final row for each size gives its status and signed changes from the 3 × 3 result at 0.30 mm. Stiffness changes are fractions in the CSV. Unresolved sizes have no size comparison. An unresolved reference suppresses all size differences.
 
-The study replaces only `convergence-v1.json` in the run folder. Reloading retrieves the last study if the report digest and numerical package versions still match. The run ZIP includes the study JSON and CSV. The original search decision and STL remain unchanged.
+The study replaces only `convergence-v2.json` in the run folder. Reloading retrieves the last study if the report digest and numerical package versions still match. The run ZIP includes the study JSON and CSV. The original search decision and STL remain unchanged.
 
 ### Results for four saved designs
 

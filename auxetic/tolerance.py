@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from .geometry import Cell, sheet
 from .inputs import TOLERANCES
-from .search import COARSE, FINE, refinement_check, solve_shape
+from .search import COARSE, FINE, refinement_check, solve_shape, within_limit
 from .study_cache import StudyCache
 
 
@@ -23,7 +23,7 @@ def assess(row, report):
     if report["method"] == "NSGA-II":
         passed = row["ratio"] <= target and row["ratio"] < 0
     else:
-        passed = abs(row["ratio"] - target) <= 0.05 + 1e-12
+        passed = within_limit(abs(row["ratio"] - target), 0.05)
     if not passed:
         fails.append("Ratio")
     return " + ".join(fails) or "Pass"

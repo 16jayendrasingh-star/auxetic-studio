@@ -27,8 +27,9 @@ export function setupMaterial(data, name) {
   current = data;
   run = name;
   $("materialPanel").hidden = !data?.best;
-  $("bundle").hidden = !!data?.success && !data?.verification?.eligible;
+  $("bundle").hidden = !data?.field || (data.success && !data.verification?.eligible);
   $("pdf").hidden = $("bundle").hidden;
+  load = 1;
   if (data?.best) update();
 }
 function update() {
@@ -40,13 +41,10 @@ function update() {
   const valid = $("young").checkValidity();
   $("materialValues").hidden = !valid;
   if (!valid) {
-    $("curveCSV").hidden = $("curveOutput").hidden = true;
-    $("curveStatus").textContent = "Enter a valid positive modulus.";
+    document.dispatchEvent(new Event("material-change"));
     return;
   }
-  if ($("curveStatus").textContent === "Enter a valid positive modulus.")
-    $("curveStatus").textContent = "";
-  materialLoad(1);
+  materialLoad(load);
   $("pdf").href =
     "/pdf/" +
     run +

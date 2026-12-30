@@ -6,28 +6,25 @@ import io
 import json
 from dataclasses import asdict, replace
 from hashlib import sha256
-from importlib.metadata import version
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from .geometry import Cell, sheet
 from .search import COARSE, FINE, refinement_check, solve_shape
+from .study_cache import StudyCache, versions
 from .tolerance import assess
 
 MESHES = (COARSE, FINE, 0.30)
 SIZES = (3, 4, 5, 6)
-CACHE = "convergence-v1.json"
+CACHE = "convergence-v2.json"
 
 
 def provenance(raw):
     return {
         "report_sha256": sha256(raw).hexdigest(),
-        "versions": {
-            p: version(p) for p in ("gmsh", "scikit-fem", "numpy", "scipy", "shapely")
-        },
+        "versions": versions("gmsh", "shapely"),
         "meshes_mm": list(MESHES),
         "sizes": list(SIZES),
-        "schema": 1,
+        "schema": 2,
     }
 
 
@@ -78,24 +75,19 @@ def study(report):
 
 def cached(folder):
     path = folder / CACHE
-    if path.is_file():
-        try:
-            data = json.loads(path.read_bytes())
-            if data["source"] == provenance((folder / "report.json").read_bytes()):
-                return data
-        except (ValueError, KeyError, TypeError):
-            return None
+    if not path.is_file():
+        return None
+    source = provenance((folder / "report.json").read_bytes())
+    result = StudyCache(path, source).read()
+    return None if result is None else {**result, "source": source}
 
 
 def run(folder):
     raw = (folder / "report.json").read_bytes()
+    source = provenance(raw)
     result = study(json.loads(raw))
-    result["source"] = provenance(raw)
-    payload = json.dumps(result, indent=2, allow_nan=False)
-    with NamedTemporaryFile(dir=folder, delete=False, mode="w") as tmp:
-        tmp.write(payload)
-    Path(tmp.name).replace(folder / CACHE)
-    return result
+    StudyCache(folder / CACHE, source).write(result)
+    return {**result, "source": source}
 
 
 def as_csv(result):

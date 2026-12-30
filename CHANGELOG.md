@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Verify saved STL dimensions and volume, Pareto selections and new mesh field checksums. PDF run IDs now refer to the final destination.
+- Clear stale curves and downloads when inputs change. Handle damaged run records and individual solver failures.
+- Allow 1e−12 for rounding at inclusive numerical limits. Recompute width and convergence studies once to use their new cache formats. Existing files remain in place.
+
 ## 0.1.0-rc3
 
 - Width studies now follow the exact report. Tensile curves follow the mesh field and report. Both check solver versions and stored data integrity. Old cache files remain untouched. Run each study again to include it in new downloads.

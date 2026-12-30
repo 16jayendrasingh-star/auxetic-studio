@@ -5,7 +5,15 @@ from math import isfinite
 
 from .geometry import Cell, sheet
 from .inputs import TOLERANCES
-from .search import COARSE, FINE, FLOOR, DesignProblem, refinement_check, solve_shape
+from .search import (
+    COARSE,
+    FINE,
+    FLOOR,
+    DesignProblem,
+    refinement_check,
+    solve_shape,
+    within_limit,
+)
 
 METHOD = "Robust GA"
 
@@ -142,7 +150,8 @@ def verified(report, coarse, best):
             for top in (coarse, best)
             for k in ("ratio", "stiffness", "imbalance", "mesh_size")
         )
-        and max(errors) == best["worst_error"] <= 0.05
+        and max(errors) == best["worst_error"]
+        and within_limit(max(errors), 0.05)
         and min(stiffness) == best["min_stiffness"]
     )
 

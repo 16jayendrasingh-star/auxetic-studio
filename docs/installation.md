@@ -5,8 +5,8 @@ Use the project root of a fresh checkout or extracted candidate. Install uv firs
 | Platform | Evidence |
 |---|---|
 | Ubuntu 24.04 x86-64 | Full local suite, clean archive replay and Chromium dashboard check |
-| Windows x64 | Native installation, CLI preview and 36 smoke tests passed on GitHub Actions |
-| macOS Apple Silicon | Native installation, CLI preview and 36 smoke tests passed on GitHub Actions |
+| Windows x64 | Native installation, CLI preview and smoke tests passed on GitHub Actions |
+| macOS Apple Silicon | Native installation, CLI preview and smoke tests passed on GitHub Actions |
 
 ## Ubuntu
 

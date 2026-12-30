@@ -2,11 +2,14 @@
 
 import json
 from concurrent.futures import ProcessPoolExecutor
+from hashlib import sha256
 from io import BytesIO
+from math import isfinite
 from multiprocessing import get_context
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
+from zipfile import BadZipFile
 
 import numpy as np
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
@@ -44,7 +47,6 @@ def worker(path, inputs):
 
     try:
         report = search(**inputs, progress=progress)
-        report["index"] = 0
         save_run(report, path, depth)
         app.logger.info(
             "event=search_completed run=%s success=%s", path.name, report["success"]
@@ -103,13 +105,55 @@ def runs():
     return jsonify(active=current, records=records, skipped=skipped)
 
 
-@app.get("/field/<name>")
-def field(name):
-    file = directory(name) / "field.npz"
+def read_report(file, *, require_status=False, required=()):
+    """Distinguish a missing run from an unreadable saved report."""
     if not file.is_file():
         abort(404)
-    with np.load(file) as values:
-        return jsonify({key: values[key].tolist() for key in values.files})
+    try:
+        data = json.loads(file.read_bytes())
+        if not isinstance(data, dict) or "best" not in data:
+            raise ValueError("Missing finalist record")
+        best = data["best"]
+        if best is not None and any(key not in data for key in required):
+            raise ValueError("Missing study inputs")
+        for key in ("target", "minimum", "depth_mm", "floor"):
+            if key in data and (
+                type(data[key]) not in (int, float) or not isfinite(data[key])
+            ):
+                raise ValueError(f"Invalid {key}")
+        if best is not None:
+            Cell(**best["cell"]).validate(0.8)
+        if require_status and type(data.get("success")) is not bool:
+            raise ValueError("Invalid run status")
+        if data.get("success") and not best:
+            raise ValueError("No selected design")
+    except (KeyError, TypeError, ValueError, OSError, OverflowError) as exc:
+        app.logger.warning(
+            "event=invalid_report run=%s reason=%s", file.parent.name, exc
+        )
+        abort(409, description="Saved report is incomplete or invalid.")
+    return data
+
+
+def field_bytes(folder, report):
+    file = folder / "field.npz"
+    if not file.is_file():
+        abort(404)
+    raw = file.read_bytes()
+    if "field_sha256" in report and report["field_sha256"] != sha256(raw).hexdigest():
+        abort(409, description="The saved field no longer matches the report.")
+    return raw
+
+
+@app.get("/field/<name>")
+def field(name):
+    folder = directory(name)
+    data = read_report(folder / "report.json")
+    try:
+        with np.load(BytesIO(field_bytes(folder, data))) as values:
+            return jsonify({key: values[key].tolist() for key in values.files})
+    except (ValueError, TypeError, EOFError, BadZipFile):
+        abort(409, description="Unreadable field data.")
 
 
 def outline(candidate):
@@ -150,23 +194,30 @@ def result(name):
                 depth_mm=settings["depth"],
             )
     file = path / "report.json"
-    if not file.exists():
-        abort(404)
-    data = json.loads(file.read_text())
+    data = read_report(file, require_status=True)
     data["verification"], _ = audit_files(path, data)
-    data["field"] = (path / "field.npz").is_file()
+    field = path / "field.npz"
+    data["field"] = field.is_file() and (
+        "field_sha256" not in data
+        or sha256(field.read_bytes()).hexdigest() == data["field_sha256"]
+    )
     if data["best"]:
-        data["rings"] = outline(data["best"])
+        try:
+            data["rings"] = outline(data["best"])
+        except (TypeError, ValueError):
+            abort(409, description="Invalid saved geometry.")
     return jsonify(data)
 
 
 @app.route("/width/<name>/<int:microns>", methods=["GET", "POST"])
 def width(name, microns):
     folder = directory(name)
-    if microns not in TOLERANCES or not (folder / "field.npz").is_file():
+    if microns not in TOLERANCES:
         abort(404)
     report = folder / "report.json"
-    if not report.is_file():
+    if not read_report(
+        report, required=("method", "target", "minimum", "floor", "depth_mm")
+    ).get("best"):
         abort(404)
     data = StudyCache.width(folder, microns, report.read_bytes()).read()
     if data is not None:
@@ -197,8 +248,11 @@ def width(name, microns):
 def convergence_study(name):
     folder = directory(name)
     path = folder / "report.json"
-    if not path.is_file() or not json.loads(path.read_bytes()).get("best"):
+    report = read_report(path, required=("method", "target", "minimum", "floor"))
+    if not report["best"]:
         abort(404)
+    if not {"mesh_size", "ratio", "stiffness"} <= report["best"].keys():
+        abort(409, description="Missing refined mesh results.")
     if request.method == "GET":
         data = convergence.cached(folder)
         if data is None:
@@ -233,11 +287,11 @@ def material_profiles():
 @app.post("/material-study/<name>")
 def material_study(name):
     path = directory(name) / "report.json"
-    if not path.is_file():
-        abort(404)
-    report = json.loads(path.read_bytes())
+    report = read_report(path, required=("method", "target", "depth_mm"))
     if not report.get("best"):
         abort(404)
+    if "ratio" not in report["best"]:
+        abort(409, description="Missing saved ratio.")
     config = request.get_json()
     try:
         constitutive.material(config)
@@ -266,7 +320,7 @@ def numerical_check(name, mode):
         abort(404)
     if not request.is_json:
         abort(415)
-    report = json.loads(path.read_bytes())
+    report = read_report(path)
     best = report.get("best")
     if not best:
         abort(404)
@@ -298,7 +352,12 @@ def bundle(name):
     folder = directory(name)
     if not (folder / "field.npz").is_file():
         abort(404)
-    data = json.loads((folder / "report.json").read_text())
+    data = read_report(folder / "report.json", require_status=True)
+    field_bytes(folder, data)
+    if not data["best"] or not all(
+        (folder / f).is_file() for f in ("geometry.png", "diagnostics.png")
+    ):
+        abort(409, description="Missing bundle artifacts.")
     checks, raw = audit_files(folder, data)
     if data["success"] and not checks["eligible"]:
         abort(409, description=checks["reason"])
@@ -310,6 +369,8 @@ def bundle(name):
             request.args.get("material", "PLA"),
             request.args.get("E", type=float),
         )
+    except (KeyError, TypeError, IndexError, BadZipFile, EOFError):
+        abort(409, description="Incomplete saved report or field data.")
     except ValueError:
         abort(400)
     output = run_bundle(folder, name, checks, raw, pdf_file)
@@ -338,8 +399,8 @@ def curve(name):
     if not curve_lock.acquire(blocking=False):
         return jsonify(error="Another tensile solve is running."), 409
     try:
-        raw = field.read_bytes()
         report = path / "report.json"
+        raw = field_bytes(path, read_report(report) if report.is_file() else {})
         cache = StudyCache.curve(
             path, percent, raw, report.read_bytes() if report.is_file() else b""
         )
@@ -352,6 +413,8 @@ def curve(name):
             )
         cache.write(points)
         return jsonify(points)
+    except (BadZipFile, EOFError, KeyError, TypeError, IndexError):
+        abort(409, description="Unreadable field data.")
     except (ValueError, np.linalg.LinAlgError):
         return jsonify(
             error="Nonlinear solution failed the numerical checks. Try a lower strain."
@@ -370,7 +433,10 @@ def pdf(name):
         abort(400)
     if not (folder / "field.npz").is_file() or not (folder / "report.json").is_file():
         abort(404)
-    report = json.loads((folder / "report.json").read_text())
+    report = read_report(folder / "report.json", require_status=True)
+    if not report["best"]:
+        abort(404)
+    field_bytes(folder, report)
     if report.get("success"):
         checks, _ = audit_files(folder, report)
         if not checks["eligible"]:
@@ -383,6 +449,8 @@ def pdf(name):
             request.args.get("material", "PLA"),
             request.args.get("E", type=float),
         )
+    except (KeyError, TypeError, IndexError, BadZipFile, EOFError):
+        abort(409, description="Incomplete saved report or field data.")
     except ValueError:
         abort(400)
     stream.seek(0)
@@ -402,7 +470,7 @@ def download(name, filename):
         folder = directory(name)
         if not (folder / "report.json").is_file():
             abort(404)
-        report = json.loads((folder / "report.json").read_text())
+        report = read_report(folder / "report.json", require_status=True)
         if not report.get("success"):
             abort(404)
         checks, raw = audit_files(folder, report)

@@ -81,7 +81,9 @@ def diagnostics(report, shape, path):
         or r.imbalance > 1e-6
     ):
         raise ValueError("Repeated FEA did not reproduce the selected candidate")
-    save_field(r, path.with_name("field.npz"))
+    field = path.with_name("field.npz")
+    save_field(r, field)
+    report["field_sha256"] = sha256(field.read_bytes()).hexdigest()
     report["peak_element_von_mises_over_E"] = float(r.von_mises.max())
     points = r.mesh.p + 80 * r.displacement
     left.tripcolor(
@@ -173,7 +175,19 @@ def save_run(report, destination, depth):
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent, prefix=".pending-") as temp:
         stage = Path(temp) / "run"
+        report["run_id"] = destination.name
+        if report["frontier"]:
+            report["index"] = 0
         save(report, stage, depth)
         for index, design in enumerate(report["frontier"][1:], start=1):
-            save({**report, "best": design, "index": index}, stage / str(index), depth)
+            save(
+                {
+                    **report,
+                    "best": design,
+                    "index": index,
+                    "run_id": f"{destination.name}~{index}",
+                },
+                stage / str(index),
+                depth,
+            )
         stage.rename(destination)

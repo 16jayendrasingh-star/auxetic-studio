@@ -81,6 +81,13 @@ def test_dashboard_cache_and_export(report, tmp_path, monkeypatch):
     assert client.post(url).status_code == 415
     data = convergence.run(folder)
     assert file.read_bytes() == original
+    cache = folder / convergence.CACHE
+    saved = cache.read_bytes()
+    altered = json.loads(saved)
+    altered["result"]["rows"][0]["ratio"] = 100
+    cache.write_text(json.dumps(altered))
+    assert client.get(url).status_code == 204
+    cache.write_bytes(saved)
     assert client.get(url).json == data
     text = client.get(url + "?format=csv").text
     rows = list(csv.DictReader(io.StringIO(text)))

@@ -26,7 +26,7 @@ export function audit(report) {
       ? report.success
         ? "Selected"
         : "Closest"
-      : r.failure
+      : r.failure || fine?.failure
         ? "Solve failed"
         : r.margin < 0
           ? "Below stiffness floor"

@@ -137,10 +137,7 @@ def engineering_pdf(path, stream, material="PLA", young=None):
     label(
         0.07,
         0.052,
-        "Run   "
-        + path.parent.name.removeprefix(".pending-")
-        + " / "
-        + path.name.removeprefix(".pending-"),
+        "Run   " + report.get("run_id", f"{path.parent.name} / {path.name}"),
         8,
     )
     with render_lock:
