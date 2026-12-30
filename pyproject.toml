@@ -1,0 +1,24 @@
+[project]
+name = "auxetic-lattice-generator"
+version = "0.1.0"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2",
+    "scipy",
+    "shapely>=2.1",
+    "matplotlib",
+    "gmsh>=4.12",
+    "scikit-fem>=12",
+    "pymoo>=0.6",
+    "trimesh>=4",
+    "mapbox-earcut",
+    "flask>=3.1.3",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.4"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--disable-plugin-autoload"

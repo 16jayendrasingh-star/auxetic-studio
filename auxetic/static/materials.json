@@ -1,0 +1,14 @@
+{
+  "PLA": {
+    "E": 3250,
+    "url": "https://um-support-files.ultimaker.com/materials/2.85mm/tds/PLA/Ultimaker-PLA-TDS-v5.00.pdf#page=2"
+  },
+  "PETG": {
+    "E": 1939,
+    "url": "https://um-support-files.ultimaker.com/materials/2.85mm/tds/PETG/Ultimaker-PETG-TDS-v1.00.pdf#page=2"
+  },
+  "TPU 95A": {
+    "E": 67,
+    "url": "https://um-support-files.ultimaker.com/materials/2.85mm/tds/TPU-95A/TDS-TPU95A-V2.01-250915.pdf#page=2"
+  }
+}

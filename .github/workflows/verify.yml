@@ -1,0 +1,73 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+  MPLBACKEND: Agg
+  PYTHONUTF8: "1"
+
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install tools and Gmsh runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglu1-mesa
+          python -m pip install uv==0.14.0 ruff==0.17.8
+          uv sync --locked --python 3.14.9
+      - name: Check release inventory and style
+        run: |
+          git ls-files | LC_ALL=C sort | diff - scripts/release-files.txt
+          ruff check .
+      - name: Run numerical tests and reproduce the reference STL
+        run: bash scripts/verify.sh
+      - name: Verify local archive without publishing
+        run: |
+          .venv/bin/python scripts/release.py
+          cd dist
+          sha256sum -c *.zip.sha256
+          unzip -q *.zip
+          cd auxetic-lattice-generator-*/
+          sha256sum -c --quiet SHA256SUMS
+
+  installation:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install locked dependencies
+        run: |
+          python -m pip install uv==0.14.0
+          uv sync --locked --python 3.14.9
+      - name: Check CLI, meshing, plane stress, STL and dashboard
+        run: |
+          uv run --locked python -m auxetic --preview reference.png
+          uv run --locked python -m pytest -q tests/test_project.py tests/test_dashboard.py tests/test_inputs.py

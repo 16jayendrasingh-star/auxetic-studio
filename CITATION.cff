@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "Please cite this software version and identify the input design, seed and archive checksum. Cite the original experimental sources separately."
+type: software
+title: Auxetic Lattice Generator
+authors:
+  - name: Auxetic Studio contributors
+version: 0.1.0-rc3
+license: MIT
+repository-code: "https://github.com/16jayendrasingh-star/auxetic-studio"
+abstract: "Inverse design of finite auxetic sheets using plane-stress finite elements, seeded search, mesh checks and verified STL extrusion."
+keywords:
+  - auxetic materials
+  - finite elements
+  - inverse design

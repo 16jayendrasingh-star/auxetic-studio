@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Auxetic Studio</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <svg
+        viewBox="0 0 40 40"
+        width="36"
+        fill="none"
+        stroke="#53e0cc"
+        stroke-width="3"
+      >
+        <path
+          d="M4 5 20 11 36 5V19L20 13 4 19ZM4 21 20 27 36 21V35L20 29 4 35Z"
+        />
+      </svg>
+      <strong>Auxetic Studio</strong><span>Inverse lattice design</span
+      ><small>Local simulation · 2D FEA</small>
+    </header>
+    <nav id="sections" aria-label="Workspace sections"></nav>
+    <main id="design">
+      <section class="controls">
+        <h2>Design parameters</h2>
+        <form id="params">
+          <fieldset id="fields">
+            <label
+              >Lattice family<select id="family">
+                <option value="reentrant">Re-entrant honeycomb</option>
+                <option value="squares">Rotating squares</option>
+                <option value="antitetrachiral">Anti-tetrachiral hubs</option>
+              </select></label
+            >
+            <p id="familyNote" hidden></p>
+            <label
+              >Search mode<select id="mode">
+                <option value="single">Match target</option>
+                <option value="fast">ML-assisted target</option>
+                <option value="robust">Robust target</option>
+                <option value="multi">Pareto trade-offs</option>
+              </select></label
+            >
+            <label id="robustLabel" hidden>Uniform width variation
+              <select id="robustWidth">
+                <option value="25">±0.025 mm</option>
+                <option value="50">±0.050 mm</option>
+                <option value="100">±0.100 mm</option>
+                <option value="150">±0.150 mm</option>
+                <option value="200">±0.200 mm</option>
+              </select>
+            </label>
+            <p id="robustHelp" hidden>Minimize the largest target error on 3 × 3 and 4 × 4 sheets at three widths. Six solves per candidate plus refinement. Allow several minutes.</p>
+            <p id="fastHelp" hidden>
+              Screen 2,048 designs with a fitted model. Check eight candidates
+              with FEA and refine up to three.
+            </p>
+            <label
+              ><span id="objective">Target Poisson’s ratio</span>
+              <output id="value">−0.50</output>
+              <input
+                name="target"
+                type="range"
+                min="-2"
+                max="0"
+                step=".01"
+                value="-.5"
+            /></label>
+            <div class="ends"><span>−2.00</span><span>0.00</span></div>
+            <label
+              >Minimum rib width (mm)<input
+                required
+                name="minimum"
+                type="number"
+                min=".8"
+                max="1.59"
+                step=".01"
+                value="0.8"
+            /></label>
+            <label
+              >Extrusion depth (mm)<input
+                required
+                name="depth"
+                type="number"
+                min=".1"
+                max="20"
+                step=".1"
+                value="3"
+            /></label>
+            <div class="pair">
+              <label
+                >Generations<input
+                  required
+                  name="generations"
+                  type="number"
+                  min="1"
+                  max="30"
+                  value="5"
+              /></label>
+              <label
+                >Seed<input
+                  required
+                  name="seed"
+                  type="number"
+                  min="0"
+                  max="999999"
+                  value="7"
+              /></label>
+            </div>
+            <button id="run">▶ &nbsp; Run optimization</button>
+            <button type="reset" class="plain">Reset inputs</button>
+          </fieldset>
+        </form>
+        <p id="status" role="status">Loading saved design…</p>
+        <details>
+          <summary>Solver settings</summary>
+          <p>
+            3 × 3 sheet. Eight candidates per generation. Design angle varies
+            from 3° to 32° and link width up to 1.6 mm.
+          </p>
+          <p>
+            2D plane stress at 0.1% extension. Depth affects extrusion only. The
+            minimum normalized stiffness is 0.046.
+          </p>
+        </details>
+      </section>
+      <section class="model">
+        <div class="bar">
+          <h2 id="modelTitle">Lattice preview</h2>
+          <div class="switch">
+            <button id="iso" aria-pressed="true">3D</button
+            ><button id="top" aria-pressed="false">2D</button>
+            <button id="fea" hidden aria-pressed="false">FEA</button>
+          </div>
+        </div>
+        <div id="view">
+          <canvas aria-label="Rotatable lattice preview"></canvas
+          ><span id="empty">No refined design available</span>
+          <div id="tools">
+            <button id="plus" aria-label="Zoom in">+</button
+            ><button id="minus" aria-label="Zoom out">−</button
+            ><button id="reset" aria-label="Reset camera">↺</button>
+          </div>
+          <small id="hint">Drag to rotate</small>
+        </div>
+        <div id="scalePanel" hidden>
+          <div class="bar">
+            <button id="play">▶ Tensile cycle</button
+            ><output id="strain"></output>
+          </div>
+          <input
+            aria-label="Applied linear strain"
+            id="loadLevel"
+            type="range"
+            min="0"
+            max="100"
+            value="100"
+          />
+          <div class="switch" id="fieldTabs">
+            <button id="motion" aria-pressed="true">Displacement</button>
+            <button id="stress" aria-pressed="false">Von Mises stress</button>
+          </div>
+          <div class="bar">
+            <span id="low"></span><span class="ramp"></span
+            ><span id="high"></span>
+          </div>
+          <label
+            >Displacement magnification <output id="factor">80×</output>
+            <input id="scale" type="range" min="0" max="100" value="80"
+          /></label>
+          <small id="fieldDescription"></small>
+        </div>
+        <div class="dimensions" id="dims">—</div>
+      </section>
+      <section class="results">
+        <div class="bar">
+          <h2>Results</h2>
+          <small id="badge">Demo</small>
+        </div>
+        <p id="changed" hidden>
+          Inputs changed. The results and downloads below still belong to the
+          saved run. Run optimization to apply your edits.
+        </p>
+        <div id="stats"></div>
+        <button id="checkJump" hidden>Review numerical checks ↓</button>
+        <h3 id="chartTitle">Best search error</h3>
+        <svg
+          id="chart"
+          viewBox="0 0 250 106"
+          role="img"
+          aria-label="Best feasible absolute error by generation"
+        ></svg>
+        <div id="links"></div>
+      </section>
+    </main>
+    <div class="lab" id="verification" hidden>
+      <section>
+        <div class="bar">
+          <h2>Verification</h2>
+          <small id="checkRun"></small>
+        </div>
+        <h3 id="checkTitle"></h3>
+        <div class="verifyGrid">
+          <div id="checkTable" class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Check</th>
+                  <th>Result</th>
+                  <th>Requirement</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="checks"></tbody>
+            </table>
+          </div>
+          <div>
+            <div class="scroll" id="meshTable">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Mesh</th>
+                    <th>Apparent ν</th>
+                    <th>Stiffness</th>
+                    <th>Imbalance</th>
+                  </tr>
+                </thead>
+                <tbody id="meshRows"></tbody>
+              </table>
+            </div>
+            <p>
+              Linear plane stress at 0.1% extension · Base ν = 0.35. The checks
+              compare saved mesh results and re-read the STL. They do not repeat
+              the solve.
+            </p>
+            <p class="boundary">
+              <b>Physical performance unverified</b>Mesh convergence covers
+              apparent ν and normalized stiffness. Peak stress, printer
+              tolerances and failure loads require separate checks.
+            </p>
+            <details id="digestBlock">
+              <summary id="digestLabel"></summary>
+              <code id="digest"></code>
+            </details>
+          </div>
+        </div>
+        <p id="checkVersions"></p>
+        <div id="robustResults" hidden>
+          <h3>Robust search scenarios</h3>
+          <p id="robustSummary"></p>
+          <div class="scroll"><table>
+            <thead><tr><th>Sheet</th><th>Width (mm)</th><th>Mesh (mm)</th>
+            <th>ν</th><th>|Δν| to target</th><th>Stiffness</th><th>Result</th></tr></thead>
+            <tbody id="robustRows"></tbody>
+          </table></div>
+          <p>Only the three sampled widths on each sheet size are checked. The STL and fields use the nominal 3 × 3 design. Manufacturing yield is unknown.</p>
+        </div>
+        <div id="numerics" hidden>
+          <div class="bar">
+            <h3>Additional numerical checks</h3>
+            <a id="numericExport" hidden download>Download JSON ↓</a>
+          </div>
+          <div class="labline">
+            <label>Analysis
+              <select id="numericMode">
+                <option value="adaptive">Local mesh refinement</option>
+                <option value="benchmark">Independent solver comparison</option>
+                <option value="solid">3D solid tension</option>
+                <option value="buckling">3D linear buckling</option>
+                <option value="periodic">Periodic material properties</option>
+              </select>
+            </label>
+            <button type="button" id="numericRun">Run analysis</button>
+          </div>
+          <p id="numericHelp"></p>
+          <p role="status" id="numericStatus"></p>
+          <div id="numericOutput" hidden>
+            <div class="scroll"><table>
+              <thead><tr id="numericHead"></tr></thead>
+              <tbody id="numericRows"></tbody>
+            </table></div>
+            <svg id="polarPlot" viewBox="-142 -120 284 240" role="img"
+              aria-label="Directional Young’s modulus normalized by base modulus"></svg>
+            <div id="modePreview" hidden>
+              <h4>First compression mode · top surface</h4>
+              <canvas id="modeShape" width="1100" height="640" aria-label="Projected top surface of the normalized first buckling mode"></canvas>
+              <div class="labline">
+                <label>Illustrative amplitude<input id="modeScale" type="range" min="-100" max="100" value="55"></label>
+                <label>View tilt<input id="modeTilt" type="range" min="0" max="85" value="30"></label>
+              </div>
+              <p>Teal to orange shows increasing mode magnitude. Zero amplitude
+                restores the undeformed surface. The sign and scale are arbitrary.</p>
+            </div>
+            <p id="numericNote"></p>
+          </div>
+          <p>Checks use the saved geometry and leave the original decision unchanged.
+            Download results before switching designs or refreshing.</p>
+        </div>
+        <div id="convergence" hidden>
+          <div class="bar">
+            <h3>Mesh and sheet size sensitivity</h3>
+            <a id="sizeCSV" hidden download>Download CSV ↓</a>
+          </div>
+          <p>Repeat the saved design at four sheet sizes with the same cell dimensions,
+            grips and central gauge fraction. Each size gets three fresh linear solves.</p>
+          <button type="button" id="sizeButton">Run 12 simulations</button>
+          <p id="sizeStatus" role="status"></p>
+          <div id="sizeOutput" hidden>
+            <div class="scroll">
+              <table>
+                <thead><tr>
+                  <th>Sheet</th><th>ν at 0.70 mm</th><th>ν at 0.45 mm</th>
+                  <th>ν at 0.30 mm</th><th>|Δν| mesh</th><th>Stiffness</th>
+                  <th>Stiffness Δ mesh</th><th>Δν vs 3 × 3</th><th>Stiffness vs 3 × 3</th><th>Result</th>
+                </tr></thead>
+                <tbody id="sizeRows"></tbody>
+              </table>
+            </div>
+            <p id="sizeReplay"></p>
+            <p>Mesh changes compare 0.45 and 0.30 mm. Unresolved means a solve failed
+              or the change exceeded 0.02 in ν or 5% in normalized stiffness.
+              Sheet differences use the finest mesh on resolved sizes only.
+              These checks apply to finite sheets and leave the saved design unchanged.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="lab" id="materialPanel" hidden>
+      <section>
+        <div class="bar">
+          <h2>Material response</h2>
+          <a id="datasheet" target="_blank" rel="noopener"
+            >UltiMaker data sheet ↗</a
+          >
+        </div>
+        <div class="labline">
+          <label>Material<select id="material"></select></label>
+          <label
+            >Young’s modulus (MPa)<input
+              id="young"
+              type="number"
+              min="0.01"
+              max="1000000"
+              step="any"
+              required
+          /></label>
+          <div id="materialValues" class="labline">
+            <div>Sheet modulus<b id="effective"></b></div>
+            <div><span id="loadCaption"></span><b id="reaction"></b></div>
+            <a class="download" id="pdf">Engineering PDF ↓</a>
+            <a id="bundle">Download run ZIP ↓</a>
+          </div>
+        </div>
+        <p>
+          Flat-print stiffness presets · Base ν fixed at 0.35. Material choice
+          scales force and stress. Open FEA above to play a linear tensile
+          cycle.
+        </p>
+        <div id="materialStudy">
+          <div class="bar">
+            <h3>Material and print direction</h3>
+            <a id="materialJSON" hidden download>Download study JSON ↓</a>
+          </div>
+          <p>Re-solve the nominal sheet at 0.1% extension. The material axis is
+            uniform across the sheet. Measure its angle counterclockwise from horizontal.</p>
+          <form id="materialForm">
+            <div class="labline">
+              <label>Elastic model
+                <select id="elasticModel">
+                  <option value="PLA">Printed PLA · literature</option>
+                  <option value="PLA+CF">Printed PLA + CF · literature</option>
+                  <option value="isotropic">Custom isotropic</option>
+                  <option value="custom">Custom orthotropic</option>
+                </select>
+              </label>
+              <label>Axis 1 angle (°)<input name="degrees" type="number" required min="-180" max="180" step="any" value="0"></label>
+              <label>Axial E₁ (MPa)<input name="E1" type="number" required min="0.01" max="1000000" step="any"></label>
+              <label>Transverse E₂ (MPa)<input name="E2" type="number" required min="0.01" max="1000000" step="any"></label>
+              <label>Shear G₁₂ (MPa)<input name="G12" type="number" required min="0.01" max="1000000" step="any"></label>
+              <label>Base ν₁₂<input name="nu12" type="number" required step="any"></label>
+              <button id="materialSolve" disabled>Run material study</button>
+            </div>
+          </form>
+          <p id="materialSource">Example coupon averages from
+            <a id="materialPaper" target="_blank" rel="noopener">Ferreira et al. (2017), Tables 1–2 ↗</a>.
+            Your print may differ. The solver derives ν₂₁ from reciprocity.</p>
+          <p role="status" id="elasticStatus"></p>
+          <div id="elasticOutput" hidden>
+            <div class="scroll"><table>
+              <thead><tr><th>Mesh (mm)</th><th>Apparent ν</th><th>Sheet E (MPa)</th>
+                <th>Force (N)</th><th>Force imbalance</th><th>Work error</th></tr></thead>
+              <tbody id="elasticRows"></tbody>
+            </table></div>
+            <p id="elasticDetails"></p>
+          </div>
+          <p>Separate linear simulation of the nominal geometry only. This leaves the
+            search, fields, PDF, ZIP and nonlinear curve unchanged. Download the
+            study before editing or switching designs.</p>
+        </div>
+      </section>
+    </div>
+    <div id="tolerance" class="lab" hidden>
+      <section>
+        <div class="bar">
+          <h2>Link width sensitivity</h2>
+          <a id="widthCSV" hidden>Download CSV ↓</a>
+        </div>
+        <p id="widthRule"></p>
+        <div class="labline">
+          <label
+            >Width variation<select id="microns">
+              <option value="25">±0.025 mm</option>
+              <option value="50">±0.050 mm</option>
+              <option value="100" selected>±0.100 mm</option>
+              <option value="150">±0.150 mm</option>
+              <option value="200">±0.200 mm</option>
+            </select></label
+          >
+          <button id="studyButton">Check five widths</button>
+          <p id="studyStatus" role="status"></p>
+        </div>
+        <div id="studyOutput" hidden>
+          <div class="studyGrid">
+            <svg
+              id="widthGraph"
+              viewBox="0 0 420 225"
+              role="img"
+              aria-label="Apparent Poisson’s ratio by link width"
+            ></svg>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Width (mm)</th>
+                    <th>ν</th>
+                    <th>Stiffness</th>
+                    <th>Mesh (mm)</th>
+                    <th>Check</th>
+                  </tr>
+                </thead>
+                <tbody id="studyRows"></tbody>
+              </table>
+            </div>
+          </div>
+          <p>
+            Shading marks the target range. The middle row is the nominal width.
+            Each sample changes all links together. These five simulations do
+            not estimate manufacturing yield or certify the full interval.
+          </p>
+        </div>
+      </section>
+    </div>
+    <div id="nonlinear" class="lab" hidden>
+      <section>
+        <div class="bar">
+          <h2>Nonlinear tensile test</h2>
+          <a id="curveCSV" download="tensile.csv" hidden>Download CSV ↓</a>
+        </div>
+        <p>
+          2D neo-Hookean membrane · Same mesh and grips as the linear run. Uses
+          the selected modulus and a fixed base ν of 0.35. This model excludes
+          contact, damage and print anisotropy.
+        </p>
+        <form id="solveCurve" class="labline">
+          <label style="max-width: 200px"
+            >Final extension (%)<input
+              required
+              id="percent"
+              type="number"
+              min="1"
+              max="10"
+              value="5"
+          /></label>
+          <button id="curveButton">Solve load steps</button>
+          <p role="status" id="curveStatus"></p>
+        </form>
+        <div id="curveOutput" hidden>
+          <div class="twins">
+            <svg
+              id="curvePlot"
+              viewBox="0 0 400 210"
+              aria-label="Axial force versus extension"
+            ></svg>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Strain</th>
+                    <th>Force</th>
+                    <th>Gauge ν</th>
+                    <th>Iterations</th>
+                  </tr>
+                </thead>
+                <tbody id="curveRows"></tbody>
+              </table>
+            </div>
+          </div>
+          <p>
+            Solid teal shows nonlinear reaction force. Dashed gray shows the
+            initial linear slope extrapolated. Gauge ν uses the ratio of
+            engineering strains at each step. The FEA animation and PDF above
+            remain linear.
+          </p>
+        </div>
+      </section>
+    </div>
+    <div id="measurements" class="lab" hidden>
+      <section>
+        <div class="bar">
+          <h2>Compare tensile measurements</h2>
+          <button id="printGauge">Print worksheet</button>
+        </div>
+        <p id="specimen"></p>
+        <details id="gaugeGuide">
+          <summary>Gauge placement and CSV format</summary>
+          <div class="gaugeGrid">
+            <svg
+              id="gaugeMap"
+              viewBox="0 0 290 208"
+              aria-label="Sheet outline with the central gauge region marked"
+            ></svg>
+            <div>
+              <p>
+                Use the same gauge points throughout each trial. Measure the
+                horizontal distance along the loading axis and the vertical
+                distance across it in millimeters. The dashed box marks the
+                central 60% of each dimension used by the linear solver.
+              </p>
+              <p>
+                Use one loading sequence per trial ID. Start with unloaded
+                distances, then include at least two distinct increases within
+                the fit range. Use decimal points and comma separators.
+              </p>
+              <code>trial,length_mm,width_mm</code>
+              <p>For calibration also record grip extension, force and the assigned
+                specimen role. Use the seven-column calibration template.</p>
+              <p>
+                The solver fits motion across a region. A pair of gauge
+                distances can respond differently, particularly near a joint.
+              </p>
+            </div>
+          </div>
+        </details>
+        <div class="labline" id="gaugeTools">
+          <label
+            >Gauge readings (CSV)<input
+              type="file"
+              id="readings"
+              accept=".csv,text/csv"
+          /></label>
+          <label
+            >Fit up to strain (%)<input
+              id="fitLimit"
+              type="number"
+              min="0.01"
+              max="1"
+              step="0.01"
+              value="0.10"
+              required
+          /></label>
+          <a download="gauge-template.csv" id="template">CSV template ↓</a>
+          <button id="synthetic">Try synthetic data</button>
+          <button id="clearGauge" hidden>Clear</button>
+        </div>
+        <p id="gaugeStatus" role="status"></p>
+        <div id="gaugeResults" hidden>
+          <div class="bar">
+            <h3 id="sourceLabel"></h3>
+            <a id="gaugeCSV" download>Export comparison ↓</a>
+          </div>
+          <div class="gaugeGrid">
+            <svg
+              id="gaugePlot"
+              viewBox="0 0 440 252"
+              role="img"
+              aria-label="Transverse versus axial strain with predicted line and trial fits"
+            ></svg>
+            <div>
+              <div class="row">Mean fitted ν<b id="fitNu"></b></div>
+              <div class="row">Linear FEA ν<b id="referenceNu"></b></div>
+              <div class="row">Mean minus FEA<b id="fitDifference"></b></div>
+              <div class="row">
+                Between-trial standard deviation<b id="fitSD"></b>
+              </div>
+              <div class="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Trial</th>
+                      <th>Used</th>
+                      <th>ν</th>
+                      <th>R²</th>
+                    </tr>
+                  </thead>
+                  <tbody id="trialRows"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <p>
+            Dashed line shows the linear FEA prediction. Each solid line fits
+            one trial with a free intercept. Apparent ν is the negative slope.
+            The mean gives each trial equal weight. R² measures linearity within
+            a trial.
+          </p>
+        </div>
+        <div id="calibration">
+          <div class="bar">
+            <h3>Calibrate stiffness and check separate specimens</h3>
+            <a id="calExport" hidden download>Download evidence JSON ↓</a>
+          </div>
+          <p>Use specimens of this design with the same material and print settings.
+            Assign each specimen to <b>fit</b> or <b>holdout</b> before examining results.
+            Only fit specimens determine the equivalent base modulus.</p>
+          <details>
+            <summary>Calibration CSV and assumptions</summary>
+            <code>run,specimen,role,extension_mm,force_N,length_mm,width_mm</code>
+            <p id="calRun"></p>
+            <p>Use one loading sequence per specimen. Start unloaded at zero grip
+              extension. Record the change in separation of the specimen ends
+              separately from the two local gauge distances. Use force in newtons.
+              Include at least three distinct extensions and gauge lengths within
+              0.1% strain at both the grips and the gauge.</p>
+            <p>Fit force against extension with a free intercept. The equivalent
+              modulus absorbs errors in the geometry, grips and linear model.
+              Scaling E leaves predicted ν unchanged. Inspect low R² and check
+              instrument resolution before interpreting results.</p>
+          </details>
+          <div class="labline" id="calTools">
+            <label>Calibration CSV<input id="calFile" type="file" accept=".csv,text/csv"></label>
+            <label>Baseline E (MPa)<input id="calBase" type="number" min="0.01" max="1000000" step="any" required value="3250"></label>
+            <a id="calTemplate" download="calibration-template.csv">CSV template ↓</a>
+            <button id="calExample">Try synthetic calibration</button>
+            <button id="calClear" hidden>Clear study</button>
+          </div>
+          <label>Test notes (optional)
+            <input id="calNotes" type="text" maxlength="500" autocomplete="off"
+              placeholder="Material, orientation, batch, instrument resolution, test conditions">
+          </label>
+          <p id="calMessage" role="status"></p>
+          <div id="calResults" hidden>
+            <div class="row">Fitted equivalent E<b id="calE"></b></div>
+            <div class="row">Between-specimen SD of E<b id="calSD"></b></div>
+            <div class="row">Predicted slope after fitting<b id="calSlope"></b></div>
+            <p id="calComparison"></p>
+            <h3>Uncertainty across specimens</h3>
+            <div class="scroll">
+              <table>
+                <thead><tr>
+                  <th>Quantity</th><th>Specimens</th><th>Mean</th><th>95% confidence interval for mean</th>
+                </tr></thead>
+                <tbody id="calIntervals"></tbody>
+              </table>
+            </div>
+            <p id="calInfluence"></p>
+            <p>Positive error reduction means fitting helped. Holdout comparisons
+              use the current fit. Intervals assume independent specimens with
+              approximately normal values. Small samples can give unreliable
+              limits. These estimates exclude systematic errors and do not predict
+              the range for a new specimen.</p>
+            <div class="scroll">
+              <table>
+                <thead><tr>
+                  <th>Specimen</th><th>Role</th><th>Used</th><th>Slope (N/mm)</th><th>Force R²</th>
+                  <th>Fitted − observed (N/mm)</th><th>ν</th><th>Gauge R²</th><th>ν − FEA</th>
+                </tr></thead>
+                <tbody id="calRows"></tbody>
+              </table>
+            </div>
+            <p>Each specimen has equal weight. Holdout errors compare predictions
+              against unseen specimens. Review the readings and test conditions
+              before drawing conclusions. Results stay in this tab and leave
+              search settings, PDF and ZIP unchanged.</p>
+          </div>
+        </div>
+        <div id="paperGauge">
+          <h3>
+            Specimen ID __________________ &nbsp; Material __________________
+            &nbsp; Date __________
+          </h3>
+          <p>
+            Role (fit / holdout) __________ &nbsp; Orientation __________ &nbsp; Instrument and
+            resolution __________________
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Trial</th>
+                <th>Grip Δ (mm)</th>
+                <th>Force (N)</th>
+                <th>Axial distance (mm)</th>
+                <th>Transverse distance (mm)</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="worksheetRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <div id="pareto" hidden>
+      <section>
+        <div class="bar">
+          <h2 id="frontTitle">Pareto frontier</h2>
+          <a id="frontCSV" download="frontier.csv">Export designs ↓</a>
+        </div>
+        <p>
+          Select a point to inspect its geometry, displacement and STL. Less
+          material is left, higher stiffness is up. Color shows Poisson’s ratio.
+        </p>
+        <div class="trade">
+          <svg
+            id="plot"
+            viewBox="0 0 600 255"
+            aria-label="Material volume versus stiffness"
+          ></svg>
+          <div>
+            <div id="legend"></div>
+            <div id="picks"></div>
+            <p id="choice"></p>
+            <div class="bar">
+              <button id="previous">← Previous</button
+              ><button id="inspect">Inspect ↑</button
+              ><button id="next">Next →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div id="audit" hidden>
+      <section>
+        <div class="bar">
+          <h2>Model vs. solver</h2>
+          <small id="timing"></small>
+        </div>
+        <p id="auditText"></p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Candidate</th>
+                <th>Angle</th>
+                <th>Width</th>
+                <th>Model ν</th>
+                <th>Coarse FEA ν</th>
+                <th>Absolute difference</th>
+                <th>Refined ν</th>
+                <th>Check</th>
+              </tr>
+            </thead>
+            <tbody id="auditRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <div class="lab" id="compare" hidden>
+      <section>
+        <h2>Compare saved designs</h2>
+        <p>
+          Common scale · Refined solutions, including near misses. Pareto runs
+          show their lowest-volume option.
+        </p>
+        <div class="twins">
+          <select aria-label="Left design" id="leftRun"></select
+          ><select aria-label="Right design" id="rightRun"></select>
+        </div>
+        <div id="sideBySide" class="twins"></div>
+        <label style="max-width: 230px"
+          >Saved width studies<select id="compareWidth"></select
+        ></label>
+        <div class="twins">
+          <p id="leftRunWidth"></p>
+          <p id="rightRunWidth"></p>
+        </div>
+        <small
+          >Ranges include converged samples only. Each run uses its own
+          acceptance limits.</small
+        >
+      </section>
+    </div>
+    <p id="historyWarning" role="status" hidden></p>
+    <div id="library">
+      <section>
+        <div class="bar">
+          <h2>Run history</h2>
+          <button id="csv">Export CSV ↓</button>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Run</th>
+                <th>Family</th>
+                <th>Method</th>
+                <th>Target ν</th>
+                <th>Predicted ν</th>
+                <th>Error</th>
+                <th>Stiffness</th>
+                <th>Density</th>
+                <th>Depth</th>
+                <th>Seed</th>
+                <th>Result</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="records"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <footer>
+      Small-strain simulation · Check slicer toolpaths and test printed
+      specimens before use.
+    </footer>
+  </body>
+</html>
